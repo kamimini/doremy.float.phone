@@ -378,6 +378,20 @@ function cardBodyEmpty(raw) {
   return !persona && !personality;
 }
 
+// 从世界书里挑「提到角色名」的条目，拼一段临时人设草稿
+function draftPersonaFromBook(book, name) {
+  const key = String(name || "").trim().toLowerCase();
+  if (!key) return { text: "", count: 0 };
+  const hit = (e) => {
+    const parts = [e.comment || "", e.key || "", ...(Array.isArray(e.keys) ? e.keys : [])];
+    return parts.some((p) => String(p).toLowerCase().includes(key));
+  };
+  const picked = (book.entries || []).filter(hit).slice(0, 3);
+  const clean = (s) => String(s || "").replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim().slice(0, 140);
+  const lines = picked.map((e) => clean(e.content)).filter(Boolean);
+  return { text: lines.join("\n"), count: lines.length };
+}
+
 function buildCardResult(raw, avatar) {
   const bookRaw = getEmbeddedBook(raw);
   const bodyEmpty = cardBodyEmpty(raw);
@@ -385,7 +399,7 @@ function buildCardResult(raw, avatar) {
   const r = normalizeCard(raw, avatar, bodyEmpty && !!bookRaw);
   const out = { kind: "card", payload: r.payload, dropped: r.dropped, notes: [], shell: bodyEmpty };
   if (bodyEmpty) {
-    out.notes.push("这张卡的人设与性格都是空的（内容全在世界书里）→ 已生成「空人设角色」：只有名字和头像，导入后需要自己补人设，否则角色没有自我设定。");
+    out.notes.push("这张卡的人设与性格都是空的，内容全在世界书里。");
   }
   if (bookRaw) {
     try {
@@ -393,6 +407,18 @@ function buildCardResult(raw, avatar) {
       out.book = { payload: b.payload, notes: b.notes };
     } catch (err) {
       out.notes.push("卡里带了世界书，但没能转换：" + (err && err.message ? err.message : String(err)));
+    }
+  }
+  if (bodyEmpty && out.book) {
+    const draft = draftPersonaFromBook(out.book.payload, r.payload.name);
+    if (draft.text) {
+      out.payload.description = "（自动草稿，请自行修改）\n" + draft.text;
+      out.drafted = true;
+      out.notes.unshift(
+        "正文是空的，已从世界书里 " + draft.count + " 条提到「" + r.payload.name + "」的条目拼出一段临时人设（自动草稿）。务必进角色编辑修改，否则角色说话会很机械。"
+      );
+    } else {
+      out.notes.push("世界书里没找到明显提到「" + r.payload.name + "」的条目，没能自动起草人设，请手动填三五行。");
     }
   }
   return out;
@@ -601,7 +627,7 @@ if (typeof document !== "undefined") {
       el.className = "item";
       let html = '<div class="top"><div class="fname">' + esc(r.name) + "</div>";
       if (r.status === "ok") {
-        html += '<span class="tag ' + (r.kind === "worldbook" ? "wb" : "card") + '">' + (r.kind === "worldbook" ? "世界书" : r.shell ? "空人设角色" : "角色卡") + "</span>";
+        html += '<span class="tag ' + (r.kind === "worldbook" ? "wb" : "card") + '">' + (r.kind === "worldbook" ? "世界书" : r.shell ? (r.drafted ? "自动起草人设" : "空人设角色") : "角色卡") + "</span>";
         html += '<span class="tag ok">成功</span>';
       } else if (r.status === "err") html += '<span class="tag err">失败</span>';
       else html += '<span class="tag">处理中…</span>';

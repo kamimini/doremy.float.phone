@@ -48,6 +48,8 @@
   .tag.ok{background:rgba(52,211,153,.14);color:var(--ok)}
   .tag.err{background:rgba(248,113,113,.14);color:var(--err)}
   .tag.kind{background:rgba(124,108,246,.16);color:#b3a9ff}
+  .tag.card{background:rgba(124,108,246,.16);color:#b3a9ff}
+  .tag.wb{background:rgba(89,212,200,.16);color:#59d4c8}
   .item .meta{color:var(--muted);font-size:12px;margin-top:7px;line-height:1.65}
   .item .meta b{color:#c3c9da;font-weight:600}
   .item .errmsg{color:#fca5a5;font-size:12.5px;margin-top:7px;line-height:1.6}
@@ -577,7 +579,7 @@ if (typeof document !== "undefined") {
       el.className = "item";
       let html = '<div class="top"><div class="fname">' + esc(r.name) + "</div>";
       if (r.status === "ok") {
-        html += '<span class="tag kind">' + (r.kind === "worldbook" ? "世界书" : "角色卡") + "</span>";
+        html += '<span class="tag ' + (r.kind === "worldbook" ? "wb" : "card") + '">' + (r.kind === "worldbook" ? "世界书" : "角色卡") + "</span>";
         html += '<span class="tag ok">成功</span>';
       } else if (r.status === "err") html += '<span class="tag err">失败</span>';
       else html += '<span class="tag">处理中…</span>';
@@ -588,7 +590,8 @@ if (typeof document !== "undefined") {
         const constant = p.entries.filter((e) => e.constant).length;
         const disabled = p.entries.filter((e) => e.disable).length;
         html += '<div class="meta">名称：<b>' + esc(p.name) + "</b> · 条目 <b>" + p.entries.length + "</b> 条" +
-          " · 常驻 " + constant + " · 停用 " + disabled + " · 输出 " + (r.size / 1024).toFixed(1) + " KB</div>";
+          " · 常驻 " + constant + " · 停用 " + disabled + " · 输出 " + (r.size / 1024).toFixed(1) + " KB</div>" +
+          '<div class="meta">将下载为：<b>' + esc(r.outName) + "</b></div>";
         if (r.notes && r.notes.length) {
           html += '<div class="warnmsg">' + r.notes.map(esc).join("<br>") + "</div>";
         }
@@ -600,7 +603,8 @@ if (typeof document !== "undefined") {
       } else if (r.status === "ok") {
         const p = r.payload;
         html += '<div class="meta">角色名：<b>' + esc(p.name) + "</b> · 标签 " + p.tags.length + " 个 · 输出 " +
-          (r.size / 1024).toFixed(1) + " KB" + (p.avatar !== "none" ? " · 含头像" : " · 无头像") + "</div>";
+          (r.size / 1024).toFixed(1) + " KB" + (p.avatar !== "none" ? " · 含头像" : " · 无头像") + "</div>" +
+          '<div class="meta">将下载为：<b>' + esc(r.outName) + "</b></div>";
         if (r.dropped && r.dropped.length) {
           html += '<div class="meta">已丢弃：<b>' + esc(r.dropped.join(", ")) + "</b>（应用不支持）</div>";
         }
@@ -616,7 +620,8 @@ if (typeof document !== "undefined") {
           const constant = bp.entries.filter((e) => e.constant).length;
           html += '<div class="meta" style="margin-top:11px;padding-top:10px;border-top:1px solid #262c3d">' +
             '卡内附带世界书：<b>' + esc(bp.name) + "</b> · 条目 <b>" + bp.entries.length + "</b> 条 · 常驻 " +
-            constant + " · 输出 " + (r.book.size / 1024).toFixed(1) + " KB</div>";
+            constant + " · 输出 " + (r.book.size / 1024).toFixed(1) + " KB</div>" +
+            '<div class="meta">将下载为：<b>' + esc(r.book.outName) + "</b></div>";
           if (r.book.notes.length) {
             html += '<div class="warnmsg">' + r.book.notes.map(esc).join("<br>") + "</div>";
           }

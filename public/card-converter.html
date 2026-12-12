@@ -235,7 +235,7 @@ function unwrapCard(obj) {
   return obj;
 }
 
-function normalizeCard(raw, avatar) {
+function normalizeCard(raw, avatar, allowEmpty) {
   const src = unwrapCard(raw);
   const dropped = CARD_BLOCKED.filter((f) => (src && f in src) || (raw && f in raw));
   const str = (v) => (typeof v === "string" ? v.trim() : typeof v === "number" ? String(v) : "");
@@ -246,7 +246,7 @@ function normalizeCard(raw, avatar) {
   const tagsRaw = src.tags !== undefined ? src.tags : src.keywords;
   const tags = Array.isArray(tagsRaw) ? tagsRaw.map(String).filter(Boolean) : [];
 
-  if (!persona && !personality) throw new Error("这张卡里没有找到人设内容（description 和 personality 都是空的）");
+  if (!persona && !personality && !allowEmpty) throw new Error("这张卡里没有找到人设内容（description 和 personality 都是空的）");
 
   return {
     payload: {
@@ -370,10 +370,23 @@ function getEmbeddedBook(raw) {
   return b && typeof b === "object" && b.entries ? b : null;
 }
 
+function cardBodyEmpty(raw) {
+  const src = unwrapCard(raw);
+  const str = (v) => (typeof v === "string" ? v.trim() : "");
+  const persona = str(src.description) || str(src.persona) || str(src.char_persona);
+  const personality = str(src.personality) || str(src.char_personality);
+  return !persona && !personality;
+}
+
 function buildCardResult(raw, avatar) {
-  const r = normalizeCard(raw, avatar);
-  const out = { kind: "card", payload: r.payload, dropped: r.dropped, notes: [] };
   const bookRaw = getEmbeddedBook(raw);
+  const bodyEmpty = cardBodyEmpty(raw);
+  // 正文为空的卡：只要卡里带了世界书，就不报错——内容在世界书里，角色做成空壳
+  const r = normalizeCard(raw, avatar, bodyEmpty && !!bookRaw);
+  const out = { kind: "card", payload: r.payload, dropped: r.dropped, notes: [], shell: bodyEmpty };
+  if (bodyEmpty) {
+    out.notes.push("这张卡的人设与性格都是空的（内容全在世界书里）→ 已生成「空人设角色」：只有名字和头像，导入后需要自己补人设，否则角色没有自我设定。");
+  }
   if (bookRaw) {
     try {
       const b = normalizeWorldBook(bookRaw, r.payload.name + " 的世界书");
@@ -588,7 +601,7 @@ if (typeof document !== "undefined") {
       el.className = "item";
       let html = '<div class="top"><div class="fname">' + esc(r.name) + "</div>";
       if (r.status === "ok") {
-        html += '<span class="tag ' + (r.kind === "worldbook" ? "wb" : "card") + '">' + (r.kind === "worldbook" ? "世界书" : "角色卡") + "</span>";
+        html += '<span class="tag ' + (r.kind === "worldbook" ? "wb" : "card") + '">' + (r.kind === "worldbook" ? "世界书" : r.shell ? "空人设角色" : "角色卡") + "</span>";
         html += '<span class="tag ok">成功</span>';
       } else if (r.status === "err") html += '<span class="tag err">失败</span>';
       else html += '<span class="tag">处理中…</span>';
@@ -617,11 +630,14 @@ if (typeof document !== "undefined") {
         if (r.dropped && r.dropped.length) {
           html += '<div class="meta">已丢弃：<b>' + esc(r.dropped.join(", ")) + "</b>（应用不支持）</div>";
         }
+        if (r.notes && r.notes.length) {
+          html += '<div class="warnmsg">' + r.notes.map(esc).join("<br>") + "</div>";
+        }
         if (r.size > 1.5 * 1024 * 1024) {
           html += '<div class="warnmsg">⚠️ 文件偏大，可能撑爆浏览器存储；建议切到「头像：不包含」重转一次，进应用后再手动设头像。</div>';
         }
         const desc = p.description.length > 150 ? p.description.slice(0, 150) + "…" : p.description;
-        html += '<div class="preview">' + esc(desc) + "</div>";
+        html += '<div class="preview">' + (desc ? esc(desc) : "<i>人设为空——内容都在下面的世界里，导入后请手动补人设</i>") + "</div>";
         html += '<div class="acts"><button class="btn small primary" data-dl="' + results.indexOf(r) + '">下载角色 .json</button></div>';
 
         if (r.book) {

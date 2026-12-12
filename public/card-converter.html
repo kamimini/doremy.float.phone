@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-<title>角色卡转换器 · Float</title>
+<title>角色卡 / 世界书转换器 · Float</title>
 <style>
   :root{
     --bg:#0e1016; --panel:#171a24; --panel-2:#1e2230; --line:#2a2f40;
@@ -47,10 +47,11 @@
   .tag{font-size:11px;padding:2.5px 7px;border-radius:6px;white-space:nowrap;font-weight:600}
   .tag.ok{background:rgba(52,211,153,.14);color:var(--ok)}
   .tag.err{background:rgba(248,113,113,.14);color:var(--err)}
+  .tag.kind{background:rgba(124,108,246,.16);color:#b3a9ff}
   .item .meta{color:var(--muted);font-size:12px;margin-top:7px;line-height:1.65}
   .item .meta b{color:#c3c9da;font-weight:600}
   .item .errmsg{color:#fca5a5;font-size:12.5px;margin-top:7px;line-height:1.6}
-  .item .warnmsg{color:var(--warn);font-size:12px;margin-top:6px}
+  .item .warnmsg{color:var(--warn);font-size:12px;margin-top:6px;line-height:1.6}
   .item .acts{margin-top:11px;display:flex;gap:8px;flex-wrap:wrap}
   .preview{margin-top:9px;background:var(--panel-2);border:1px solid #262c3d;border-radius:9px;
     padding:9px 11px;font-size:12px;color:#a9b1c6;line-height:1.65;max-height:88px;overflow:hidden;position:relative}
@@ -76,8 +77,8 @@
 <body>
 <div class="wrap">
   <header>
-    <h1>角色卡转换器<span class="pill">FLOAT</span></h1>
-    <div class="sub">把酒馆（SillyTavern）的角色卡转成 Float「角色」应用能直接 IMPORT 的 JSON。<br>全程在本机浏览器里完成，不上传、不联网。</div>
+    <h1>角色卡 / 世界书转换器<span class="pill">FLOAT</span></h1>
+    <div class="sub">把酒馆（SillyTavern）的角色卡与世界书转成 Float 能直接导入的 JSON，自动识别类型。<br>全程在本机浏览器里完成，不上传、不联网。</div>
   </header>
 
   <div class="drop" id="drop">
@@ -85,7 +86,7 @@
       <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/>
     </svg>
     <div class="big">拖文件到这里，或点击选择</div>
-    <div class="hint">支持酒馆 PNG 卡（chara / ccv3 数据块）与 v2 / v3 JSON 卡，可一次选多个</div>
+    <div class="hint">支持：酒馆 PNG 角色卡（chara / ccv3）、角色卡 JSON（v2 / v3）、世界书 JSON<br>可一次选多个，混合也行——工具会自己判断是角色卡还是世界书</div>
   </div>
   <input type="file" id="file" class="hidden" multiple accept=".png,.json,image/png,application/json" />
 
@@ -100,7 +101,7 @@
   <details>
     <summary>没有文件？粘贴 JSON 文本</summary>
     <div class="body">
-      <textarea id="paste" placeholder='把角色卡的 JSON 内容粘贴到这里（可以是 v2 卡的整段 JSON）'></textarea>
+      <textarea id="paste" placeholder='把角色卡或世界书的 JSON 内容粘贴到这里'></textarea>
       <div class="row"><button class="btn" id="pasteBtn">转换粘贴的内容</button></div>
     </div>
   </details>
@@ -108,16 +109,28 @@
   <details>
     <summary>转换规则：哪些会被丢弃，为什么</summary>
     <div class="body">
-      Float 的「角色」应用只接受自己的人设结构，导入时会校验并拒绝带以下字段的卡：
+      <b style="color:#c3c9da">角色卡</b>——Float「角色」应用会拒绝带这些字段的卡，所以本工具直接丢掉：
       <ul>
         <li><code>first_mes</code> / <code>greeting</code>（开场白）</li>
         <li><code>alternate_greetings</code>（备选开场白）</li>
         <li><code>mes_example</code>（示例对话）</li>
         <li><code>scenario</code>（场景）</li>
       </ul>
-      所以本工具会把这些字段<b style="color:#c3c9da">直接丢掉</b>，只保留名字、人设、性格、标签和卡面图。丢掉的内容不会被写进任何地方，也没有备份——原卡请自己留好。
+      保留：名字、人设、性格、标签、卡面图。输出带 <code>schema: "ai_phone_character"</code>，与 Float 自己「导出角色」一致。
       <br><br>
-      输出格式与 Float 自己「导出角色」完全一致（<code>schema: "ai_phone_character"</code>），导入方式：桌面「角色」→ 底部 <code>IMPORT</code> → 选相纸 → 选这个 .json → 点画布放置。
+      <b style="color:#c3c9da">世界书</b>——比角色卡更挑，下面这些会直接判定为"不支持该世界书格式"：
+      <ul>
+        <li>根节点：<code>recursiveScan</code>、<code>caseSensitive</code>、<code>originalData</code>、<code>globalSelect</code></li>
+        <li>条目里：<code>selectiveLogic</code>、<code>secondary_keys</code>、<code>extensions</code>、<code>characterFilter</code>、<code>vectorized</code></li>
+        <li><code>entries</code> 是字典（酒馆原生格式就是字典）→ 不支持</li>
+      </ul>
+      所以本工具会把 <code>entries</code> 字典转成数组，并剥掉上述字段。保留：触发词、内容、备注、是否常驻、开关状态、插入顺序、position、depth、触发概率、role、正则开关。
+      <br><br>
+      <b style="color:var(--warn)">注意</b>：剥掉 <code>secondary_keys</code> / <code>selectiveLogic</code> 后，"次要关键词必须同时命中"这类条件会失效，条目会比原来更容易触发（只按主触发词命中）。这是应用端限制，无法在转换时绕过。
+      <br><br>
+      <b style="color:#c3c9da">导入方式</b>：角色卡 → 桌面「角色」→ <code>IMPORT</code> → 选相纸 → 选 .json → 点画布放置；世界书 → 设置里「世界书」→ 导入 → 选 .json。
+      <br><br>
+      丢掉的内容不会写进任何地方，也没有备份——原文件请自己留好。
     </div>
   </details>
 
@@ -128,8 +141,12 @@
 // ─────────────────────────────────────────────
 // 核心逻辑（与 CLI 版一致，可在 Node 里直接测）
 // ─────────────────────────────────────────────
-const BLOCKED = ["greeting", "first_mes", "alternate_greetings", "mes_example", "scenario"];
+const CARD_BLOCKED = ["greeting", "first_mes", "alternate_greetings", "mes_example", "scenario"];
 const PNG_KEYWORDS = ["ai_phone_character", "chara", "ccv3", "character"];
+
+// 应用端 parseWorldBookFromJson / isUnsupportedWorldBookFormat 会拒绝的字段
+const WB_ROOT_BLOCKED = ["recursiveScan", "caseSensitive", "originalData", "globalSelect"];
+const WB_ENTRY_BLOCKED = ["selectiveLogic", "secondary_keys", "extensions", "characterFilter", "vectorized"];
 
 function bytesToLatin1(u8) {
   let s = "";
@@ -214,7 +231,7 @@ function unwrapCard(obj) {
 
 function normalizeCard(raw, avatar) {
   const src = unwrapCard(raw);
-  const dropped = BLOCKED.filter((f) => (src && f in src) || (raw && f in raw));
+  const dropped = CARD_BLOCKED.filter((f) => (src && f in src) || (raw && f in raw));
   const str = (v) => (typeof v === "string" ? v.trim() : typeof v === "number" ? String(v) : "");
 
   const name = str(src.name) || str(src.char_name) || "未命名角色";
@@ -243,6 +260,100 @@ function normalizeCard(raw, avatar) {
       polaroidImageZoom: 1,
     },
     dropped,
+  };
+}
+
+// ─────────────────────────────────────────────
+// 世界书
+// ─────────────────────────────────────────────
+function worldBookSource(raw) {
+  if (raw && typeof raw.entries === "object" && raw.entries !== null) return raw;
+  if (raw && raw.data && typeof raw.data === "object" && raw.data.entries) return raw.data;
+  return null;
+}
+
+function isWorldBookShape(raw) {
+  return worldBookSource(raw) !== null;
+}
+
+function toKey(src) {
+  const join = (v) => (Array.isArray(v) ? v.filter(Boolean).map(String).join(",") : typeof v === "string" ? v : "");
+  let k = join(src.key);
+  if (!k && Array.isArray(src.keys)) k = join(src.keys);
+  if (!k && typeof src.keyword === "string") k = src.keyword;
+  if (!k && typeof src.keywords === "string") k = src.keywords;
+  if (!k && typeof src.keysecondary === "string") k = src.keysecondary;
+  return k.split(",").map((s) => s.trim()).filter(Boolean).join(",");
+}
+
+function toPosition(src) {
+  let p = src.position;
+  if (p === undefined || p === null) p = src.extensions && src.extensions.position;
+  if (p === undefined || p === null) return "before_char";
+  if (typeof p === "string" && /^\d+$/.test(p.trim())) return Number(p.trim());
+  if (typeof p === "string") return p;
+  return Number(p) || 0;
+}
+
+function normalizeWorldBook(raw, fallbackName) {
+  const obj = worldBookSource(raw);
+  const entriesRaw = obj.entries;
+  let list;
+  if (Array.isArray(entriesRaw)) {
+    list = entriesRaw.slice();
+  } else if (entriesRaw && typeof entriesRaw === "object") {
+    list = Object.values(entriesRaw);
+  } else {
+    list = [];
+  }
+  if (!list.length) throw new Error("这个 JSON 里没有世界书条目（entries 为空）");
+
+  const notes = [];
+  const droppedRoot = WB_ROOT_BLOCKED.filter((f) => f in obj);
+  const droppedEntry = new Set();
+  let secondaryHits = 0;
+  let keyless = 0;
+
+  const entries = list.map((e, i) => {
+    const src = e && typeof e === "object" ? e : {};
+    for (const f of WB_ENTRY_BLOCKED) if (f in src) droppedEntry.add(f);
+    if (Array.isArray(src.secondary_keys) && src.secondary_keys.length) secondaryHits++;
+    else if (typeof src.keysecondary === "string" && src.keysecondary.trim()) secondaryHits++;
+
+    const key = toKey(src);
+    const constant = Boolean(src.constant);
+    if (!key && !constant) keyless++;
+
+    const ext = src.extensions && typeof src.extensions === "object" ? src.extensions : {};
+    return {
+      uid: src.uid !== undefined ? String(src.uid) : src.id !== undefined ? String(src.id) : "e" + (i + 1),
+      key,
+      content: String(src.content ?? ""),
+      comment: String(src.comment ?? src.name ?? ""),
+      use_regex: Boolean(src.use_regex || src.isRegex || src.regex || false),
+      disable: Boolean(src.disable || src.disabled || false) || src.enabled === false,
+      constant,
+      position: toPosition(src),
+      depth: Number(src.depth ?? ext.depth) || 0,
+      probability: Number(src.probability) || 100,
+      useProbability: Boolean(src.useProbability || false),
+      role: Number(src.role) || 0,
+      insertion_order: Number(src.order ?? src.insertion_order ?? 50),
+    };
+  });
+
+  entries.sort((a, b) => a.insertion_order - b.insertion_order);
+
+  const name = String(obj.name || obj.title || fallbackName || "导入的世界书").trim() || "导入的世界书";
+
+  if (droppedRoot.length) notes.push("根节点已剥离：" + droppedRoot.join(", "));
+  if (droppedEntry.size) notes.push("条目字段已剥离：" + Array.from(droppedEntry).join(", "));
+  if (secondaryHits) notes.push("有 " + secondaryHits + " 条带「次要关键词/选择逻辑」，剥离后只按主触发词命中，会比原来更容易触发");
+  if (keyless) notes.push("有 " + keyless + " 条既没有触发词也不是常驻，导入后永远不会自动触发（可在应用里手动补触发词）");
+
+  return {
+    payload: { name, description: String(obj.description || ""), entries },
+    notes,
   };
 }
 
@@ -278,17 +389,33 @@ async function convertBytes(u8, withAvatar) {
     return normalizeCard(raw, withAvatar ? pngToDataUrl(u8) : "none");
   }
   const text = new TextDecoder("utf-8").decode(u8);
+  return convertFromText(text, withAvatar);
+}
+
+// 文本 → 自动判断角色卡 / 世界书
+function convertFromText(text, withAvatar, fallbackName) {
   const raw = base64ToJson(text);
-  if (!raw) throw new Error("不是有效的角色卡 JSON");
+  if (!raw) throw new Error("不是有效的 JSON，也不是 base64 编码的卡片数据");
+
+  if (isWorldBookShape(raw)) {
+    const { payload, notes } = normalizeWorldBook(raw, fallbackName);
+    return { kind: "worldbook", payload, dropped: [], notes };
+  }
+
   const src = unwrapCard(raw);
   const a = typeof src.avatar === "string" ? src.avatar.trim() : "";
   const okAvatar = withAvatar && (a.startsWith("data:") || a.startsWith("http://") || a.startsWith("https://")) ? a : "none";
-  return normalizeCard(raw, okAvatar);
+  const r = normalizeCard(raw, okAvatar);
+  return { kind: "card", payload: r.payload, dropped: r.dropped, notes: [] };
 }
 
 // 供 Node 测试用
 if (typeof globalThis !== "undefined") {
-  globalThis.__floatCard = { convertBytes, normalizeCard, readPngTextChunks, base64ToJson };
+  globalThis.__floatCard = {
+    convertBytes, convertFromText, convertAny: convertFromText,
+    normalizeCard, normalizeWorldBook, isWorldBookShape,
+    readPngTextChunks, base64ToJson,
+  };
 }
 
 // ─────────────────────────────────────────────
@@ -343,6 +470,24 @@ if (typeof document !== "undefined") {
     setTimeout(() => URL.revokeObjectURL(url), 4000);
   }
 
+  function baseName(fname) {
+    return String(fname || "").replace(/\.(png|json|jpe?g|webp)$/i, "");
+  }
+
+  function finish(entry, out, fname) {
+    const json = JSON.stringify(out.payload, null, 2);
+    entry.status = "ok";
+    entry.kind = out.kind;
+    entry.payload = out.payload;
+    entry.json = json;
+    entry.dropped = out.dropped || [];
+    entry.notes = out.notes || [];
+    entry.size = new Blob([json]).size;
+    entry.outName = out.kind === "worldbook"
+      ? baseName(fname) + ".worldbook.json"
+      : baseName(fname) + ".float.json";
+  }
+
   async function handleFiles(files) {
     for (const f of files) {
       const entry = { name: f.name, status: "working" };
@@ -350,14 +495,11 @@ if (typeof document !== "undefined") {
       render();
       try {
         const u8 = new Uint8Array(await f.arrayBuffer());
-        const { payload, dropped } = await convertBytes(u8, withAvatar);
-        const json = JSON.stringify(payload, null, 2);
-        entry.status = "ok";
-        entry.payload = payload;
-        entry.json = json;
-        entry.dropped = dropped;
-        entry.size = new Blob([json]).size;
-        entry.outName = f.name.replace(/\.(png|json)$/i, "") + ".float.json";
+        const isPng = u8.length > 8 && u8[0] === 0x89 && u8[1] === 0x50 && u8[2] === 0x4e && u8[3] === 0x47;
+        const out = isPng
+          ? { ...(await convertBytes(u8, withAvatar)), kind: "card", notes: [] }
+          : convertFromText(new TextDecoder("utf-8").decode(u8), withAvatar, baseName(f.name));
+        finish(entry, out, f.name);
       } catch (err) {
         entry.status = "err";
         entry.error = err && err.message ? err.message : String(err);
@@ -373,16 +515,12 @@ if (typeof document !== "undefined") {
     results.unshift(entry);
     render();
     try {
-      const raw = base64ToJson(text);
-      if (!raw) throw new Error("不是有效的角色卡 JSON");
-      const { payload, dropped } = normalizeCard(raw, "none");
-      const json = JSON.stringify(payload, null, 2);
-      entry.status = "ok";
-      entry.payload = payload;
-      entry.json = json;
-      entry.dropped = dropped;
-      entry.size = new Blob([json]).size;
-      entry.outName = (payload.name || "character") + ".float.json";
+      const out = convertFromText(text, withAvatar, "粘贴的内容");
+      entry.outName = out.payload && out.payload.name ? out.payload.name : "converted";
+      finish(entry, out, entry.outName);
+      entry.outName = out.kind === "worldbook"
+        ? String(out.payload.name || "worldbook") + ".worldbook.json"
+        : String(out.payload.name || "character") + ".float.json";
     } catch (err) {
       entry.status = "err";
       entry.error = err && err.message ? err.message : String(err);
@@ -405,12 +543,28 @@ if (typeof document !== "undefined") {
       const el = document.createElement("div");
       el.className = "item";
       let html = '<div class="top"><div class="fname">' + esc(r.name) + "</div>";
-      if (r.status === "ok") html += '<span class="tag ok">成功</span>';
-      else if (r.status === "err") html += '<span class="tag err">失败</span>';
+      if (r.status === "ok") {
+        html += '<span class="tag kind">' + (r.kind === "worldbook" ? "世界书" : "角色卡") + "</span>";
+        html += '<span class="tag ok">成功</span>';
+      } else if (r.status === "err") html += '<span class="tag err">失败</span>';
       else html += '<span class="tag">处理中…</span>';
       html += "</div>";
 
-      if (r.status === "ok") {
+      if (r.status === "ok" && r.kind === "worldbook") {
+        const p = r.payload;
+        const constant = p.entries.filter((e) => e.constant).length;
+        const disabled = p.entries.filter((e) => e.disable).length;
+        html += '<div class="meta">名称：<b>' + esc(p.name) + "</b> · 条目 <b>" + p.entries.length + "</b> 条" +
+          " · 常驻 " + constant + " · 停用 " + disabled + " · 输出 " + (r.size / 1024).toFixed(1) + " KB</div>";
+        if (r.notes && r.notes.length) {
+          html += '<div class="warnmsg">' + r.notes.map(esc).join("<br>") + "</div>";
+        }
+        const sample = p.entries[0];
+        const head = sample ? (sample.comment || sample.key || "(无触发词)") : "";
+        const body = sample ? String(sample.content).slice(0, 130) : "";
+        html += '<div class="preview"><b style="color:#b3a9ff">' + esc(head) + "</b><br>" + esc(body) + "</div>";
+        html += '<div class="acts"><button class="btn small primary" data-dl="' + results.indexOf(r) + '">下载 .json</button></div>';
+      } else if (r.status === "ok") {
         const p = r.payload;
         html += '<div class="meta">角色名：<b>' + esc(p.name) + "</b> · 标签 " + p.tags.length + " 个 · 输出 " +
           (r.size / 1024).toFixed(1) + " KB" + (p.avatar !== "none" ? " · 含头像" : " · 无头像") + "</div>";

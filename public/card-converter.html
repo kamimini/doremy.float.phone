@@ -134,6 +134,8 @@
       <br><br>
       <b style="color:#c3c9da">导入方式</b>：角色卡 → 桌面「角色」→ <code>IMPORT</code> → 选相纸 → 选 .json → 点画布放置；世界书 → 设置里「世界书」→ 导入 → 选 .json。
       <br><br>
+      <b style="color:#c3c9da">文件名</b>：按<b>角色名 / 世界书名</b>自动命名（如 <code>船长.float.json</code>、<code>星港设定.worldbook.json</code>），不是原文件名；名字里的 <code>/ : * ? " &lt; &gt; |</code> 会被去掉。
+      <br><br>
       丢掉的内容不会写进任何地方，也没有备份——原文件请自己留好。
     </div>
   </details>
@@ -434,11 +436,22 @@ function convertFromText(text, withAvatar, fallbackName) {
   return buildCardResult(raw, okAvatar);
 }
 
+// 输出文件名用角色名 / 世界书名，剥掉文件名不允许的字符
+function safeName(name, fallback) {
+  let n = String(name || "")
+    .replace(/[\\/:*?"<>|]/g, "")
+    .replace(/[\u0000-\u001f]/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
+  if (!n) n = String(fallback || "").trim() || "未命名";
+  return n.slice(0, 60);
+}
+
 // 供 Node 测试用
 if (typeof globalThis !== "undefined") {
   globalThis.__floatCard = {
     convertBytes, convertFromText, convertAny: convertFromText,
-    normalizeCard, normalizeWorldBook, isWorldBookShape,
+    normalizeCard, normalizeWorldBook, isWorldBookShape, safeName,
     readPngTextChunks, base64ToJson,
   };
 }
@@ -509,8 +522,8 @@ if (typeof document !== "undefined") {
     entry.notes = out.notes || [];
     entry.size = new Blob([json]).size;
     entry.outName = out.kind === "worldbook"
-      ? baseName(fname) + ".worldbook.json"
-      : baseName(fname) + ".float.json";
+      ? safeName(out.payload.name, baseName(fname)) + ".worldbook.json"
+      : safeName(out.payload.name, baseName(fname)) + ".float.json";
     if (out.book) {
       const bookJson = JSON.stringify(out.book.payload, null, 2);
       entry.book = {
@@ -518,7 +531,7 @@ if (typeof document !== "undefined") {
         notes: out.book.notes || [],
         json: bookJson,
         size: new Blob([bookJson]).size,
-        outName: baseName(fname) + ".worldbook.json",
+        outName: safeName(out.book.payload.name, baseName(fname)) + ".worldbook.json",
       };
     }
   }
@@ -552,10 +565,6 @@ if (typeof document !== "undefined") {
     try {
       const out = convertFromText(text, withAvatar, "粘贴的内容");
       finish(entry, out, "粘贴的内容");
-      entry.outName = out.kind === "worldbook"
-        ? String(out.payload.name || "worldbook") + ".worldbook.json"
-        : String(out.payload.name || "character") + ".float.json";
-      if (entry.book) entry.book.outName = String(entry.book.payload.name || "worldbook") + ".worldbook.json";
     } catch (err) {
       entry.status = "err";
       entry.error = err && err.message ? err.message : String(err);

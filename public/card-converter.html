@@ -86,7 +86,7 @@
       <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/>
     </svg>
     <div class="big">拖文件到这里，或点击选择</div>
-    <div class="hint">支持：酒馆 PNG 角色卡（chara / ccv3）、角色卡 JSON（v2 / v3）、世界书 JSON<br>可一次选多个，混合也行——工具会自己判断是角色卡还是世界书</div>
+    <div class="hint">支持：酒馆 PNG 角色卡（chara / ccv3）、角色卡 JSON（v2 / v3）、世界书 JSON<br>可一次选多个，混合也行——自动判断类型；卡里内嵌的世界书会单独转成一份</div>
   </div>
   <input type="file" id="file" class="hidden" multiple accept=".png,.json,image/png,application/json" />
 
@@ -117,6 +117,8 @@
         <li><code>scenario</code>（场景）</li>
       </ul>
       保留：名字、人设、性格、标签、卡面图。输出带 <code>schema: "ai_phone_character"</code>，与 Float 自己「导出角色」一致。
+      <br><br>
+      <b style="color:#c3c9da">卡内附带的世界书</b>——酒馆 v2 卡把世界书放在 <code>data.character_book</code> 里，Float 导入角色时**不会**读这个字段，等于直接丢掉。所以本工具会把它单独转成一份 <code>xxx.worldbook.json</code>，用「下载世界书」按钮导出，再单独导入到「世界书」里。
       <br><br>
       <b style="color:#c3c9da">世界书</b>——比角色卡更挑，下面这些会直接判定为"不支持该世界书格式"：
       <ul>
@@ -357,6 +359,28 @@ function normalizeWorldBook(raw, fallbackName) {
   };
 }
 
+// 酒馆 v2 卡可以在 data.character_book 里内嵌世界书
+function getEmbeddedBook(raw) {
+  const src = unwrapCard(raw);
+  const b = (src && src.character_book) || (raw && raw.character_book);
+  return b && typeof b === "object" && b.entries ? b : null;
+}
+
+function buildCardResult(raw, avatar) {
+  const r = normalizeCard(raw, avatar);
+  const out = { kind: "card", payload: r.payload, dropped: r.dropped, notes: [] };
+  const bookRaw = getEmbeddedBook(raw);
+  if (bookRaw) {
+    try {
+      const b = normalizeWorldBook(bookRaw, r.payload.name + " 的世界书");
+      out.book = { payload: b.payload, notes: b.notes };
+    } catch (err) {
+      out.notes.push("卡里带了世界书，但没能转换：" + (err && err.message ? err.message : String(err)));
+    }
+  }
+  return out;
+}
+
 function u8ToDataUrl(u8, mime) {
   return "data:" + mime + ";base64," + btoa(bytesToLatin1(u8));
 }
@@ -386,7 +410,7 @@ async function convertBytes(u8, withAvatar) {
       if (raw) break;
     }
     if (!raw) throw new Error("PNG 里没找到角色数据块（chara / ccv3 / character）");
-    return normalizeCard(raw, withAvatar ? pngToDataUrl(u8) : "none");
+    return buildCardResult(raw, withAvatar ? pngToDataUrl(u8) : "none");
   }
   const text = new TextDecoder("utf-8").decode(u8);
   return convertFromText(text, withAvatar);
@@ -405,8 +429,7 @@ function convertFromText(text, withAvatar, fallbackName) {
   const src = unwrapCard(raw);
   const a = typeof src.avatar === "string" ? src.avatar.trim() : "";
   const okAvatar = withAvatar && (a.startsWith("data:") || a.startsWith("http://") || a.startsWith("https://")) ? a : "none";
-  const r = normalizeCard(raw, okAvatar);
-  return { kind: "card", payload: r.payload, dropped: r.dropped, notes: [] };
+  return buildCardResult(raw, okAvatar);
 }
 
 // 供 Node 测试用
@@ -486,6 +509,16 @@ if (typeof document !== "undefined") {
     entry.outName = out.kind === "worldbook"
       ? baseName(fname) + ".worldbook.json"
       : baseName(fname) + ".float.json";
+    if (out.book) {
+      const bookJson = JSON.stringify(out.book.payload, null, 2);
+      entry.book = {
+        payload: out.book.payload,
+        notes: out.book.notes || [],
+        json: bookJson,
+        size: new Blob([bookJson]).size,
+        outName: baseName(fname) + ".worldbook.json",
+      };
+    }
   }
 
   async function handleFiles(files) {
@@ -497,7 +530,7 @@ if (typeof document !== "undefined") {
         const u8 = new Uint8Array(await f.arrayBuffer());
         const isPng = u8.length > 8 && u8[0] === 0x89 && u8[1] === 0x50 && u8[2] === 0x4e && u8[3] === 0x47;
         const out = isPng
-          ? { ...(await convertBytes(u8, withAvatar)), kind: "card", notes: [] }
+          ? await convertBytes(u8, withAvatar)
           : convertFromText(new TextDecoder("utf-8").decode(u8), withAvatar, baseName(f.name));
         finish(entry, out, f.name);
       } catch (err) {
@@ -516,11 +549,11 @@ if (typeof document !== "undefined") {
     render();
     try {
       const out = convertFromText(text, withAvatar, "粘贴的内容");
-      entry.outName = out.payload && out.payload.name ? out.payload.name : "converted";
-      finish(entry, out, entry.outName);
+      finish(entry, out, "粘贴的内容");
       entry.outName = out.kind === "worldbook"
         ? String(out.payload.name || "worldbook") + ".worldbook.json"
         : String(out.payload.name || "character") + ".float.json";
+      if (entry.book) entry.book.outName = String(entry.book.payload.name || "worldbook") + ".worldbook.json";
     } catch (err) {
       entry.status = "err";
       entry.error = err && err.message ? err.message : String(err);
@@ -576,7 +609,19 @@ if (typeof document !== "undefined") {
         }
         const desc = p.description.length > 150 ? p.description.slice(0, 150) + "…" : p.description;
         html += '<div class="preview">' + esc(desc) + "</div>";
-        html += '<div class="acts"><button class="btn small primary" data-dl="' + results.indexOf(r) + '">下载 .json</button></div>';
+        html += '<div class="acts"><button class="btn small primary" data-dl="' + results.indexOf(r) + '">下载角色 .json</button></div>';
+
+        if (r.book) {
+          const bp = r.book.payload;
+          const constant = bp.entries.filter((e) => e.constant).length;
+          html += '<div class="meta" style="margin-top:11px;padding-top:10px;border-top:1px solid #262c3d">' +
+            '卡内附带世界书：<b>' + esc(bp.name) + "</b> · 条目 <b>" + bp.entries.length + "</b> 条 · 常驻 " +
+            constant + " · 输出 " + (r.book.size / 1024).toFixed(1) + " KB</div>";
+          if (r.book.notes.length) {
+            html += '<div class="warnmsg">' + r.book.notes.map(esc).join("<br>") + "</div>";
+          }
+          html += '<div class="acts"><button class="btn small primary" data-dlbook="' + results.indexOf(r) + '">下载世界书 .json</button></div>';
+        }
       } else if (r.status === "err") {
         html += '<div class="errmsg">' + esc(r.error) + "</div>";
       }
@@ -589,11 +634,21 @@ if (typeof document !== "undefined") {
         if (it && it.json) downloadBlob(it.json, it.outName);
       });
     });
+    listEl.querySelectorAll("[data-dlbook]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const it = results[Number(btn.dataset.dlbook)];
+        if (it && it.book) downloadBlob(it.book.json, it.book.outName);
+      });
+    });
   }
 
   allBtn.addEventListener("click", () => {
-    const oks = results.filter((r) => r.status === "ok");
-    oks.forEach((r, i) => setTimeout(() => downloadBlob(r.json, r.outName), i * 350));
+    const files = [];
+    results.filter((r) => r.status === "ok").forEach((r) => {
+      files.push([r.json, r.outName]);
+      if (r.book) files.push([r.book.json, r.book.outName]);
+    });
+    files.forEach(([json, name], i) => setTimeout(() => downloadBlob(json, name), i * 350));
   });
   clearBtn.addEventListener("click", () => {
     results.length = 0;
